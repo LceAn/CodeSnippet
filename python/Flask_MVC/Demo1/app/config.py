@@ -83,7 +83,7 @@ class ProductionConfig(Config):
         missing = [
             name
             for name in ('SECRET_KEY', 'SQLALCHEMY_DATABASE_URI')
-            if not app.config.get(name)
+            if not (app.config.get(name) or "").strip()
         ]
         if missing:
             raise RuntimeError(f"生产环境缺少必要配置：{', '.join(missing)}")

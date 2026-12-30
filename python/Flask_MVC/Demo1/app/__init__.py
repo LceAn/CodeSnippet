@@ -121,9 +121,12 @@ def _register_error_handlers(app: Flask) -> None:
         return jsonify({'error': 'Not Found', 'message': 'Resource not found'}), 404
     
     @app.errorhandler(405)
-    def method_not_allowed(error: Any) -> tuple[Response, int]:
+    def method_not_allowed(error: Any) -> Response:
         app.logger.warning(f"Method not allowed: {error}")
-        return jsonify({'error': 'Method Not Allowed', 'message': str(error)}), 405
+        response = jsonify({'error': 'Method Not Allowed', 'message': str(error)})
+        response.status_code = 405
+        response.allow.update(error.valid_methods or ())
+        return response
     
     @app.errorhandler(500)
     def internal_error(error: Any) -> tuple[Response, int]:

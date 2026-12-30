@@ -10,6 +10,8 @@ English · [简体中文](README.zh-CN.md)
 
 CodeSnippet collects starting points for Python and shell scripts. It currently contains a Flask application-factory example and startup-banner templates for both Python and Bash. The snippets are meant to be copied and adapted, not used as a finished framework: after copying one into a project you still need to add authentication, persistence, a production server and business tests.
 
+A request with the wrong method returns JSON and an HTTP `Allow` header. Production startup rejects blank or whitespace-only `SECRET_KEY` and `DATABASE_URL` values.
+
 ## Contents
 
 | Path | What it is | How it is validated |

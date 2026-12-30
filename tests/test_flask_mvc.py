@@ -42,6 +42,21 @@ class FlaskTemplateTests(unittest.TestCase):
         with self.assertRaises(Exception):
             valid_port('70000')
 
+    def test_json_method_error_preserves_allow_header(self):
+        client = create_app("app.config.TestingConfig").test_client()
+        response = client.post("/api/health")
+        self.assertEqual(response.status_code, 405)
+        self.assertEqual(response.get_json()["error"], "Method Not Allowed")
+        self.assertIn("GET", response.allow)
+        self.assertNotIn("POST", response.allow)
+
+    def test_blank_production_values_are_rejected(self):
+        with patch.object(ProductionConfig, "SECRET_KEY", "   "), patch.object(
+            ProductionConfig, "SQLALCHEMY_DATABASE_URI", " "
+        ):
+            with self.assertRaisesRegex(RuntimeError, "SECRET_KEY.*DATABASE"):
+                create_app(ProductionConfig)
+
 
 if __name__ == '__main__':
     unittest.main()
