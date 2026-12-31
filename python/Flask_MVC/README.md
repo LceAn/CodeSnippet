@@ -44,3 +44,23 @@ python manager.py --env production
 - `app/views/`：增加蓝图和路由。
 
 根目录测试会创建 testing 应用并验证主要接口，不需要数据库和网络。
+
+## 在本地体验 SQLite 的完整读写
+
+```bash
+# 在 Demo1 下执行。重复初始化会保留已有记录。
+export EXAMPLE_DB="$PWD/instance/demo.sqlite"
+python -m flask --app "app:create_app('app.config.DevelopmentConfig')" init-example-db
+python manager.py --env development --host 127.0.0.1 --port 5000
+```
+
+在另一个终端执行以下命令。
+
+```bash
+curl -i -H 'Content-Type: application/json' -d '{"name":"Ada"}' http://127.0.0.1:5000/api/examples
+curl -i 'http://127.0.0.1:5000/api/examples?limit=20&after=0'
+```
+
+首个请求成功时返回 201 和详情的 `Location`。列表按 ID 升序，以 `next_after` 请求下一页，值为 `null` 表示结束。每页可取 1 到 100 条。重复名称返回 409，错误媒体类型返回 415，非字符串、空白或超过 80 字符的名称返回 422，库未初始化时返回 503。
+
+示例直接使用标准库 sqlite3。`app/example_db.py` 在每次请求内复用连接，并在应用上下文释放时关闭。`app/views/examples.py` 处理参数校验和事务。未设置 `EXAMPLE_DB` 时仍可无库运行原有示例。仅用本地测试数据，勿对外开放无鉴权的练习接口。

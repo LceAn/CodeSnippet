@@ -1,4 +1,6 @@
 import sys
+from tempfile import TemporaryDirectory
+import sqlite3
 import unittest
 import logging
 from pathlib import Path
@@ -56,6 +58,90 @@ class FlaskTemplateTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(RuntimeError, "SECRET_KEY.*DATABASE"):
                 create_app(ProductionConfig)
+
+
+class PersistenceTests(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / "demo.db"
+        self.app = self.factory(self.path)
+        self.client = self.app.test_client()
+
+    def factory(self, path):
+        from app.config import TestingConfig
+
+        class Local(TestingConfig):
+            EXAMPLE_DB = str(path)
+
+        return create_app(Local)
+
+    def init(self, app=None):
+        result = (app or self.app).test_cli_runner().invoke(args=["init-example-db"])
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertIn("ready", result.output)
+
+    def test_opt_in_and_read_before_init(self):
+        standard = create_app("app.config.TestingConfig")
+        self.assertEqual(standard.test_client().get("/api/examples").status_code, 404)
+        self.assertEqual(self.client.get("/api/examples").status_code, 503)
+        self.assertFalse(self.path.exists())
+
+    def test_round_trip_and_pagination(self):
+        self.init()
+        for name in (" A'  ", "你好", "Third"):
+            r = self.client.post("/api/examples", json={"name": name})
+            self.assertEqual(r.status_code, 201)
+            self.assertEqual(self.client.get(r.location).json, r.json)
+            self.assertEqual(r.json["name"], name.strip())
+        self.init()
+        batch = self.client.get("/api/examples?limit=2").json
+        self.assertEqual(batch["next_after"], 2)
+        self.assertEqual([item["id"] for item in batch["items"]], [1, 2])
+        other = self.factory(self.path).test_client()
+        second = other.get("/api/examples?limit=2&after=2").json
+        self.assertEqual(second, {"items": [{"id": 3, "name": "Third"}], "next_after": None})
+        self.assertEqual(other.get("/api/examples/20").status_code, 404)
+        self.assertEqual(other.post("/api/examples", json={"name": "你好"}).status_code, 409)
+
+    def test_invalid_requests_cannot_write(self):
+        self.init()
+        for data in ([], {}, {"name": 11}, {"name": "  "}, {"name": "x" * 81},
+                     {"name": "a", "id": 7}, {"name": "\x00"}):
+            r = self.client.post("/api/examples", json=data)
+            self.assertEqual(r.status_code, 422, r.data)
+            self.assertIn("error", r.json)
+        for suffix in ("?after=-1", "?limit=0", "?limit=101", "?after=x", "?after=" + "9" * 100):
+            self.assertEqual(self.client.get("/api/examples" + suffix).status_code, 400)
+        self.assertEqual(self.client.get("/api/examples/" + "9" * 100).status_code, 404)
+        bad = self.client.post("/api/examples", data="not json")
+        self.assertEqual(bad.status_code, 415)
+        self.assertTrue(bad.is_json)
+        self.assertEqual(self.client.get("/api/examples").json["items"], [])
+
+    def test_separate_apps_and_teardown(self):
+        self.init()
+        other = self.factory(self.path.with_name("other.db"))
+        self.init(other)
+        other.test_client().post("/api/examples", json={"name": "other"})
+        self.assertEqual(self.client.get("/api/examples").json["items"], [])
+        from app.example_db import connection
+        with self.app.app_context():
+            db = connection()
+            self.assertIs(connection(), db)
+        with self.assertRaises(sqlite3.ProgrammingError):
+            db.execute("SELECT 1")
+
+    def test_production_never_registers_demo_writes(self):
+        from app.config import TestingConfig
+
+        class Deployment(TestingConfig):
+            ENV = "production"
+            EXAMPLE_DB = str(self.path)
+
+        app = create_app(Deployment)
+        self.assertEqual(app.test_client().post("/api/examples", json={"name": "a"}).status_code, 404)
+        self.assertNotIn("init-example-db", app.cli.commands)
 
 
 if __name__ == '__main__':

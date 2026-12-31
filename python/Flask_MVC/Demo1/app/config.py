@@ -40,6 +40,7 @@ class DevelopmentConfig(Config):
     """开发环境配置"""
     
     ENV = 'development'
+    EXAMPLE_DB = os.environ.get('EXAMPLE_DB')
     DEBUG = True
     
     # 开发环境使用 SQLite

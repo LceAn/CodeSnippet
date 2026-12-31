@@ -12,6 +12,18 @@ CodeSnippet collects starting points for Python and shell scripts. It currently 
 
 A request with the wrong method returns JSON and an HTTP `Allow` header. Production startup rejects blank or whitespace-only `SECRET_KEY` and `DATABASE_URL` values.
 
+## Try the persistence example
+
+From `python/Flask_MVC/Demo1` in Bash, select a disposable local SQLite file and initialize it once.
+
+```bash
+export EXAMPLE_DB="$PWD/instance/demo.sqlite"
+python -m flask --app "app:create_app('app.config.DevelopmentConfig')" init-example-db
+python manager.py --env development --host 127.0.0.1 --port 5000
+```
+
+POST `{"name":"Ada"}` as JSON to `/api/examples`, read the returned `Location` and try `GET /api/examples?after=0&limit=20`. See [the walkthrough](python/Flask_MVC/README.md). This local teaching API has no authentication. It stays disabled unless opted in and is never registered in production.
+
 ## Contents
 
 | Path | What it is | How it is validated |

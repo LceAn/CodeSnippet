@@ -95,11 +95,12 @@ def _register_extensions(app: Flask) -> None:
     Args:
         app: Flask 应用实例
     """
-    # 此处可添加 SQLAlchemy、LoginManager 等扩展初始化
-    # 例如：
-    # from flask_sqlalchemy import SQLAlchemy
-    # db.init_app(app)
-    pass
+    if app.config.get("EXAMPLE_DB") and app.config["ENV"] in {"development", "testing"}:
+        from app import example_db
+        from app.views.examples import examples
+
+        example_db.init_app(app)
+        app.register_blueprint(examples)
 
 
 def _register_error_handlers(app: Flask) -> None:

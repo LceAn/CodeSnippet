@@ -12,6 +12,18 @@ CodeSnippet 收集 Python 与 Shell 脚本的起步模板。目前包含一个 F
 
 请求方法不匹配时，示例返回 JSON，并在 `Allow` 响应头列出可用方法。生产环境会拒绝空值或只有空白字符的 `SECRET_KEY` 和 `DATABASE_URL`。
 
+## 试用数据存取示例
+
+进入 `python/Flask_MVC/Demo1`，在 Bash 中选择一个本地练习库，首次运行前初始化。
+
+```bash
+export EXAMPLE_DB="$PWD/instance/demo.sqlite"
+python -m flask --app "app:create_app('app.config.DevelopmentConfig')" init-example-db
+python manager.py --env development --host 127.0.0.1 --port 5000
+```
+
+向 `/api/examples` 提交 JSON `{"name":"Ada"}`，读取响应中的 `Location`，再尝试 `GET /api/examples?after=0&limit=20`。详见[完整示例](python/Flask_MVC/README.md)。本地教学接口没有鉴权，需显式启用，生产环境始终关闭。
+
 ## 内容索引
 
 | 路径 | 内容 | 验证方式 |
