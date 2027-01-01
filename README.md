@@ -8,7 +8,15 @@
 
 English · [简体中文](README.zh-CN.md)
 
-CodeSnippet collects starting points for Python and shell scripts. It currently contains a Flask application-factory example and startup-banner templates for both Python and Bash. The snippets are meant to be copied and adapted, not used as a finished framework: after copying one into a project you still need to add authentication, persistence, a production server and business tests.
+Use these small, executable references to check a design decision. Start with a failing behavior in your own project, choose the smallest matching example, then test the result there. There is no shared runtime to install. For authentication, storage and deployment, keep the owning application in charge.
+
+| Question | Open | Leave out |
+|---|---|---|
+| Can another tool parse a command's output? | [Python startup](python/运行之初默认输出归属/README.md) · `--json`, `--version`, opt-in version lookup | Banners in pipes, implicit network calls and Flask |
+| Can I source a Shell helper without running its demo? | [Bash status](Shell/运行之初默认输出.sh) · `print_status` | Global options, evaluating input and update checks |
+| Where should config, HTTP errors and optional writes live? | [Flask factory](python/Flask_MVC/README.md) · `create_app`, blueprint and client tests | Teaching endpoints in production, an ORM for a one-file CLI |
+
+For code generation, start with [the behavior and verification guide](AGENTS.md).
 
 A request with the wrong method returns JSON and an HTTP `Allow` header. Production startup rejects blank or whitespace-only `SECRET_KEY` and `DATABASE_URL` values.
 
@@ -29,7 +37,7 @@ POST `{"name":"Ada"}` as JSON to `/api/examples`, read the returned `Location` a
 | Path | What it is | How it is validated |
 | ---- | ---------- | ------------------- |
 | `python/Flask_MVC/Demo1/` | Flask application factory, environment config, blueprint routes and a model | Unit tests and Python byte-compilation |
-| `python/运行之初默认输出归属/` | Python startup banner with an optional version check (`StartMessage.py`) | Python byte-compilation |
+| `python/运行之初默认输出归属/` | Python startup banner with an optional version check (`StartMessage.py`) | Isolated CLI tests |
 | `Shell/运行之初默认输出.sh` | Bash startup banner | `bash -n` and ShellCheck |
 
 ## Features
@@ -38,7 +46,7 @@ POST `{"name":"Ada"}` as JSON to `/api/examples`, read the returned `Location` a
 - Environment-aware launcher `manager.py` with `--host`, `--port` and `--env development|production|testing`.
 - Production safety: refuses to start in production with `--debug`, and fails fast when `SECRET_KEY` or `DATABASE_URL` is missing.
 - Logging to `logs/app.log` with rotation (10 MB per file, 10 backups); file logging is disabled in the testing environment.
-- Python startup template with colored status helpers, a boxed banner and an optional GitHub latest-release check that skips itself while the repository placeholders are unchanged.
+- The Python example requires no packages. Colors follow the output device and `NO_COLOR`. Network access requires `--check-update` and a configured repository.
 - Bash startup template with an ASCII-art banner and a `print_status` helper for info, warning and error lines.
 - A single `requirements.txt` covers every Python snippet, and one GitHub Actions workflow checks the whole repository.
 
@@ -98,10 +106,10 @@ The example stores the database connection settings but does not register SQLAlc
 
 ### Startup templates
 
-- **Python** — edit the class attributes in `ScriptConfig` inside `StartMessage.py`: `LOCAL_VERSION`, `REPO_OWNER`, `REPO_NAME`, `SCRIPT_FUNCTION`, `SCRIPT_NAME` and `AUTHOR`. While `REPO_OWNER` or `REPO_NAME` still starts with the default Chinese placeholder prefix, the GitHub release check is skipped and no request is sent. Version tags are compared numerically segment by segment, so `v2.10.0` is correctly treated as newer than `v2.9.0`. The template uses `requests` with a 5-second timeout and `colorama` for colored output.
-- **Bash** — edit `LOCAL_VERSION`, `SCRIPT_FUNCTION`, `SCRIPT_NAME` and `AUTHOR` at the top of `Shell/运行之初默认输出.sh`. The script defines `generate_titles`, `print_status` and `main`, and runs with `set -u`. Call `print_status "<message>" '<info|warning|error>'` to print a colored status line.
+- **Python** — `python "python/运行之初默认输出归属/StartMessage.py" --json` emits a single JSON object. Set `REPO_OWNER` and `REPO_NAME` in `ScriptConfig` and pass `--check-update` to query GitHub. The example uses the standard library. See [output states](python/运行之初默认输出归属/README.md).
+- **Bash** — set `LOCAL_VERSION`, `SCRIPT_FUNCTION`, `SCRIPT_NAME` or `AUTHOR` before running the example. Use `source "Shell/运行之初默认输出.sh"` and `print_status "Ready" info` to reuse just the helper. Sourcing keeps the caller’s options and emits no output.
 
-Both templates only cover startup output; exception handling, logging and business exit codes are left for the real script to add.
+Keep business errors and logging in the consuming application.
 
 ## Configuration
 
@@ -136,7 +144,7 @@ Shell/
   运行之初默认输出.sh      Bash startup template
 tests/
   test_flask_mvc.py      unittest suite for the Flask example
-requirements.txt         Flask, requests, colorama
+requirements.txt         Flask
 .github/workflows/
   test.yml               CI: byte-compile, unit tests, bash -n, ShellCheck
 CHANGELOG.md             Change history
@@ -153,7 +161,7 @@ Install the Python dependencies first (`pip install -r requirements.txt`); Shell
 python -m compileall -q python tests
 python -m unittest discover -s tests -v
 bash -n 'Shell/运行之初默认输出.sh'
-shellcheck 'Shell/运行之初默认输出.sh'
+REQUIRE_SHELLCHECK=1 bash tests/test_shell.sh
 ```
 
 The unit tests cover the Flask routes (`/`, `/api/health`, 404), model round-trip conversion, port validation and the production failure policy. GitHub Actions (`.github/workflows/test.yml`) runs the same checks on Python 3.11 for every push and pull request.

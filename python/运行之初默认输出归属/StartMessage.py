@@ -1,181 +1,135 @@
-# -*- coding: utf-8 -*-
-"""
-脚本启动信息模板
-
-提供统一的脚本启动界面、版本检查、彩色输出等功能
-可作为所有 Python 脚本的启动模板
-"""
-
-import sys
+"""A standalone CLI example. Human-readable by default, offline unless asked."""
+import argparse
+import http.client
+import json
+import os
 import re
-import requests
+import sys
+import urllib.request
 from typing import Optional
-from colorama import Fore, Style, init
 
-# 初始化 colorama（跨平台颜色支持）
-init(autoreset=True)
+
+def color(text: str, code: str) -> str:
+    if (os.environ.get("NO_COLOR") or not sys.stdout.isatty()
+            or os.environ.get("TERM") == "dumb"
+            or (os.name == "nt" and "WT_SESSION" not in os.environ and "TERM" not in os.environ)):
+        return text
+    return f"\033[{code}m{text}\033[0m"
 
 
 class Colors:
-    """颜色工具类"""
-    
-    YELLOW = Fore.YELLOW
-    WHITE = Fore.WHITE
-    GREEN = Fore.GREEN
-    BLUE = Fore.BLUE
-    RED = Fore.RED
-    CYAN = Fore.CYAN
-    MAGENTA = Fore.MAGENTA
-    RESET = Style.RESET_ALL
-    
     @staticmethod
     def info(text: str) -> str:
-        return f"{Fore.GREEN}[ + ] {text}{Style.RESET_ALL}"
-    
+        return color(f"[ + ] {text}", "32")
+
     @staticmethod
     def warning(text: str) -> str:
-        return f"{Fore.YELLOW}[ ! ] {text}{Style.RESET_ALL}"
-    
+        return color(f"[ ! ] {text}", "33")
+
     @staticmethod
     def error(text: str) -> str:
-        return f"{Fore.RED}[ - ] {text}{Style.RESET_ALL}"
-    
+        return color(f"[ - ] {text}", "31")
+
     @staticmethod
     def success(text: str) -> str:
-        return f"{Fore.GREEN}[ ✔ ] {text}{Style.RESET_ALL}"
-    
+        return color(f"[ OK ] {text}", "32")
+
     @staticmethod
     def info_msg(text: str) -> str:
-        return f"{Fore.CYAN}[ ℹ ] {text}{Style.RESET_ALL}"
+        return color(f"[ i ] {text}", "36")
+
+
+def release_parts(tag):
+    """Only compare numeric release tags. Never infer the order of arbitrary labels."""
+    if not isinstance(tag, str) or not re.fullmatch(r"[vV]?[0-9]{1,9}(?:\.[0-9]{1,9}){0,3}", tag):
+        return None
+    parts = [int(p) for p in tag.lstrip("vV").split(".")]
+    return tuple(parts + [0] * (4 - len(parts)))
 
 
 class ScriptConfig:
-    """脚本配置类"""
-    
-    # 版本信息
-    LOCAL_VERSION: str = 'v0.0.2'
-    REPO_OWNER: str = '你的用户名'
-    REPO_NAME: str = '你的仓库名'
-    REPO_API_URL: str = f'https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/releases/latest'
-    
-    # 脚本元数据
-    SCRIPT_FUNCTION: str = '--修改此处进行设定功能说明--'
-    SCRIPT_NAME: str = '--修改此处为脚本名称--'
-    AUTHOR: str = '--修改此处为作者名称--'
-    
+    LOCAL_VERSION = "v0.0.2"
+    REPO_OWNER = ""
+    REPO_NAME = ""
+    SCRIPT_FUNCTION = "展示启动信息和可选的版本检查"
+    SCRIPT_NAME = "StartMessage"
+    AUTHOR = "LceAn"
+
     @staticmethod
     def generate_banner(function: str, name: str, author: str, version: str) -> str:
-        """
-        生成脚本启动横幅
-        
-        Args:
-            function: 功能描述
-            name: 脚本名称
-            author: 作者
-            version: 版本号
-            
-        Returns:
-            格式化的横幅字符串
-        """
-        return f"""
-{Colors.WHITE}╔══════════════════════════════════════════════════════════╗
-║  {function:<50} ║
-╠══════════════════════════════════════════════════════════╣
-║  脚本：{name:<44} ║
-║  作者：{author:<44} ║
-║  版本：{Colors.RED}{version}{Colors.WHITE}{Colors.RESET}{Colors.WHITE:<40} ║
-╚══════════════════════════════════════════════════════════╝
-{Colors.RESET}"""
-    
-    @staticmethod
-    def get_latest_version(timeout: int = 5) -> Optional[str]:
-        """
-        从 GitHub 获取最新版本号
-        
-        Args:
-            timeout: 请求超时时间（秒）
-            
-        Returns:
-            最新版本号，失败返回 None
-        """
-        if ScriptConfig.REPO_OWNER.startswith('你的') or ScriptConfig.REPO_NAME.startswith('你的'):
+        return f"{function}\n脚本  {name}\n作者  {author}\n版本  {color(version, '36')}"
+
+    @classmethod
+    def get_latest_version(cls, timeout: int = 5) -> Optional[str]:
+        owner, repo = cls.REPO_OWNER, cls.REPO_NAME
+        if not (re.fullmatch(r"[A-Za-z0-9-]{1,39}", owner)
+                and re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", repo) and repo not in (".", "..")):
+            return None
+        try:
+            url = f"https://api.github.com/repos/{owner}/{repo}/releases/latest"
+            with urllib.request.urlopen(url, timeout=timeout) as response:
+                raw = response.read(65537)
+            if len(raw) > 65536:
+                return None
+            obj = json.loads(raw.decode("utf8"))
+            tag = obj.get("tag_name") if isinstance(obj, dict) else None
+            return tag if release_parts(tag) is not None else None
+        except (OSError, ValueError, RecursionError, http.client.HTTPException):
             return None
 
-        try:
-            response = requests.get(ScriptConfig.REPO_API_URL, timeout=timeout)
-            if response.status_code == 200:
-                return response.json().get('tag_name')
-            else:
-                print(Colors.warning(f"获取版本信息失败：HTTP {response.status_code}"))
-                return None
-        except requests.exceptions.RequestException as e:
-            print(Colors.warning(f"网络请求失败：{e}"))
-            return None
-    
-    @staticmethod
-    def check_for_updates() -> bool:
-        """
-        检查是否有新版本
-        
-        Returns:
-            是否有新版本
-        """
-        latest_version = ScriptConfig.get_latest_version()
-        if latest_version:
-            current = tuple(int(part) for part in re.findall(r'\d+', ScriptConfig.LOCAL_VERSION))
-            latest = tuple(int(part) for part in re.findall(r'\d+', latest_version))
-            if latest > current:
-                print(Colors.warning(f"发现新版本：{latest_version}，当前版本：{ScriptConfig.LOCAL_VERSION}"))
-                print(Colors.info_msg("请及时更新！"))
-                return True
-            else:
-                print(Colors.success(f"当前已是最新版本 ({ScriptConfig.LOCAL_VERSION})"))
-                return False
-        return False
+    @classmethod
+    def update_status(cls):
+        tag = cls.get_latest_version()
+        latest, current = release_parts(tag), release_parts(cls.LOCAL_VERSION)
+        if latest is None or current is None:
+            return "unknown", None
+        if latest > current:
+            return "available", tag
+        return ("current" if latest == current else "ahead"), tag
+
+    @classmethod
+    def check_for_updates(cls) -> bool:
+        status, tag = cls.update_status()
+        print_update(status, tag)
+        return status == "available"
+
+
+def print_update(status, tag):
+    if status == "available":
+        print(Colors.warning(f"发现新版本 {tag}"))
+    elif status == "current":
+        print(Colors.success(f"当前版本与最新发布一致 {tag}"))
+    elif status == "ahead":
+        print(Colors.info(f"本地版本高于已发布的 {tag}"))
+    else:
+        print(Colors.warning("未能确认最新版本，请检查仓库设置、标签和连接"))
 
 
 def print_banner() -> None:
-    """打印启动横幅"""
-    banner = ScriptConfig.generate_banner(
-        ScriptConfig.SCRIPT_FUNCTION,
-        ScriptConfig.SCRIPT_NAME,
-        ScriptConfig.AUTHOR,
-        ScriptConfig.LOCAL_VERSION
-    )
-    print(banner)
+    cfg = ScriptConfig
+    print(cfg.generate_banner(cfg.SCRIPT_FUNCTION, cfg.SCRIPT_NAME, cfg.AUTHOR, cfg.LOCAL_VERSION))
 
 
-def main() -> int:
-    """
-    主函数 - 业务逻辑入口
-    
-    Returns:
-        退出码
-    """
-    # 示例业务逻辑
-    print(Colors.info_msg("脚本运行中，请稍候..."))
-    
-    # 检查更新
-    ScriptConfig.check_for_updates()
-    
-    # 此处替换为实际业务逻辑
-    # ...
-    
-    print(Colors.success("脚本运行结束"))
-    return 0
-
-
-if __name__ == '__main__':
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=ScriptConfig.SCRIPT_FUNCTION)
+    parser.add_argument("--json", action="store_true", help="仅输出单个 JSON 对象")
+    parser.add_argument("--check-update", action="store_true", help="主动检查已配置的 GitHub 仓库")
+    parser.add_argument("--version", action="version", version=ScriptConfig.LOCAL_VERSION)
+    opts = parser.parse_args(argv)
     try:
-        # 打印启动横幅
-        print_banner()
-        
-        # 运行主函数
-        sys.exit(main())
-        
+        status, tag = ScriptConfig.update_status() if opts.check_update else ("disabled", None)
+        if opts.json:
+            print(json.dumps({"name": ScriptConfig.SCRIPT_NAME, "version": ScriptConfig.LOCAL_VERSION,
+                              "update": status, "latest": tag}, ensure_ascii=True))
+        else:
+            print_banner()
+            if opts.check_update:
+                print_update(status, tag)
+        return 0
     except KeyboardInterrupt:
-        print(f"\n{Colors.warning('用户中断操作')}")
-        sys.exit(0)
-    except Exception as e:
-        print(Colors.error(f"发生严重错误：{e}"))
-        sys.exit(1)
+        print("用户中断操作", file=sys.stderr)
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())

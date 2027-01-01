@@ -1,3 +1,4 @@
+import os
 import sys
 from tempfile import TemporaryDirectory
 import sqlite3
@@ -28,6 +29,42 @@ class FlaskTemplateTests(unittest.TestCase):
         self.assertEqual(client.get('/missing').status_code, 404)
         self.assertEqual(app.logger.level, logging.INFO)
 
+    def test_factory_reads_current_environment_and_closes_its_own_log(self):
+        from app.config import DevelopmentConfig
+        with TemporaryDirectory() as tmp:
+            class Local(DevelopmentConfig):
+                LOG_DIR = tmp
+
+            logger = logging.getLogger("app")
+            marker = logging.NullHandler()
+            logger.addHandler(marker)
+            self.addCleanup(logger.removeHandler, marker)
+            with patch.dict(os.environ, {"LOG_DIR": tmp, "EXAMPLE_DB": str(Path(tmp) / "first.db")}):
+                first = create_app(Local)
+                self.assertIn(marker, first.logger.handlers)
+                self.assertEqual(first.config["EXAMPLE_DB"], os.environ["EXAMPLE_DB"])
+                file_log = next(h for h in logger.handlers if isinstance(h, logging.FileHandler))
+                os.environ["EXAMPLE_DB"] = str(Path(tmp) / "second.db")
+                second = create_app(Local)
+                self.assertEqual(second.config["EXAMPLE_DB"], os.environ["EXAMPLE_DB"])
+                self.assertIsNone(file_log.stream)
+                self.assertNotEqual(first.config["EXAMPLE_DB"], second.config["EXAMPLE_DB"])
+            testing = create_app("app.config.TestingConfig")
+            self.assertIn(marker, testing.logger.handlers)
+            self.assertFalse(any(isinstance(h, logging.FileHandler) for h in testing.logger.handlers))
+
+    def test_production_instances_do_not_reuse_an_earlier_environment(self):
+        class Server(ProductionConfig):
+            LOG_DIR = None
+
+        with patch.dict(os.environ, {"SECRET_KEY": "example", "DATABASE_URL": "example", "LOG_DIR": ""}):
+            app = create_app(Server)
+            self.assertEqual(app.config["SECRET_KEY"], "example")
+            os.environ["SECRET_KEY"] = " "
+            with self.assertRaisesRegex(RuntimeError, "SECRET_KEY"):
+                create_app(Server)
+
+    @patch.dict(os.environ, {}, clear=True)
     def test_production_requires_secret_and_database(self):
         with patch.object(ProductionConfig, 'SECRET_KEY', None), patch.object(
             ProductionConfig, 'SQLALCHEMY_DATABASE_URI', None
@@ -52,6 +89,7 @@ class FlaskTemplateTests(unittest.TestCase):
         self.assertIn("GET", response.allow)
         self.assertNotIn("POST", response.allow)
 
+    @patch.dict(os.environ, {}, clear=True)
     def test_blank_production_values_are_rejected(self):
         with patch.object(ProductionConfig, "SECRET_KEY", "   "), patch.object(
             ProductionConfig, "SQLALCHEMY_DATABASE_URI", " "

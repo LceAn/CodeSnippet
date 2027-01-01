@@ -1,66 +1,45 @@
 #!/usr/bin/env bash
+# 可独立运行，也可 source 复用。导入时不修改调用者的 shell 选项。
 
-set -u
-
-# 设置颜色常量
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-RED='\033[0;31m'
-BLUE='\033[0;34m'
-WHITE='\033[1;37m'
-END_COLOR='\033[0m'
-
-# 版本信息
-LOCAL_VERSION="v0.0.2"
-VERSION_INFO="${WHITE}{${RED}${LOCAL_VERSION} #dev${WHITE}}"
-
-# 脚本信息
-SCRIPT_FUNCTION="--修改此处进行设定功能说明--"
-SCRIPT_NAME="--修改此处为脚本名称--"
-AUTHOR="--修改此处为作者名称--"
-
-# 打印标题信息
-function generate_titles {
-    echo -e "${YELLOW}"
-    echo " ____             _ __        ___ _   _         ___ ____      "
-    echo "|  _ \  ___  __ _| |\ \      / (_) |_| |__     |_ _|  _ \ ___ "
-    echo "| | | |/ _ \/ _\` | | \ \ /\ / /| | __| '_ \     | || |_) / __|"
-    echo -e "| |_| |  __/ (_| | |  \ V  V / | | |_| | | |    | ||  __/\__ \\${GREEN}"
-    echo -e "|____/ \___|\__,_|_|___\_/\_/  |_|\__|_| |_|___|___|_|   |___/ ${WHITE}"
-    echo "                  |_____|                 |_____|     By ${VERSION_INFO}"
-    echo "作者：${AUTHOR}"
-    echo "脚本名称：${SCRIPT_NAME}"
-    echo -e "${BLUE}${SCRIPT_FUNCTION}${END_COLOR}"
-}
-
-# 打印状态信息
-function print_status {
-    local MESSAGE=$1
-    local STATUS_TYPE=$2
-
-    if [[ "$STATUS_TYPE" == "info" ]]; then
-        PREFIX="[ + ]"
-        COLOR=$GREEN
-    elif [[ "$STATUS_TYPE" == "warning" ]]; then
-        PREFIX="[ ! ]"
-        COLOR=$YELLOW
-    elif [[ "$STATUS_TYPE" == "error" ]]; then
-        PREFIX="[ - ]"
-        COLOR=$RED
-    else
-        PREFIX="[ * ]"
-        COLOR=$WHITE
+generate_titles() {
+    local version=${LOCAL_VERSION:-v0.0.2}
+    local name=${SCRIPT_NAME:-StartMessage}
+    local author=${AUTHOR:-LceAn}
+    local description=${SCRIPT_FUNCTION:-展示启动信息和状态}
+    if [[ -t 1 && -z ${NO_COLOR:-} && ${TERM:-} != dumb ]]; then
+        printf '\033[1;33m'
     fi
-
-    echo -e "${COLOR}${PREFIX} ${MESSAGE}${END_COLOR}"
+    cat <<'BANNER'
+ ____             _ __        ___ _   _         ___ ____
+|  _ \  ___  __ _| |\ \      / (_) |_| |__     |_ _|  _ \ ___
+| | | |/ _ \/ _` | | \ \ /\ / /| | __| '_ \     | || |_) / __|
+| |_| |  __/ (_| | |  \ V  V / | | |_| | | |    | ||  __/\__ \
+|____/ \___|\__,_|_|___\_/\_/  |_|\__|_| |_|___|___|_|   |___/
+                  |_____|                 |_____|
+BANNER
+    if [[ -t 1 && -z ${NO_COLOR:-} && ${TERM:-} != dumb ]]; then
+        printf '\033[0m'
+    fi
+    printf '%s\n脚本  %s\n作者  %s\n版本  %s\n' "$description" "$name" "$author" "$version"
 }
 
-# 主函数
-function main {
-    print_status "脚本运行中，请稍候..." 'info'
-    print_status "脚本运行结束。" 'info'
+print_status() {
+    local message=$1 prefix color
+    case ${2:-info} in
+        info)    prefix='[ + ]'; color=32 ;;
+        warning) prefix='[ ! ]'; color=33 ;;
+        error)   prefix='[ - ]'; color=31 ;;
+        *)       prefix='[ * ]'; color=37 ;;
+    esac
+    if [[ -t 1 && -z ${NO_COLOR:-} && ${TERM:-} != dumb ]]; then
+        printf '\033[%sm%s %s\033[0m\n' "$color" "$prefix" "$message"
+    else
+        printf '%s %s\n' "$prefix" "$message"
+    fi
 }
 
-# 脚本执行开始
-generate_titles
-main
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+    generate_titles
+    print_status "脚本运行中，请稍候..." info
+    print_status "脚本运行结束。" info
+fi

@@ -8,7 +8,15 @@
 
 [English](README.md) · 简体中文
 
-CodeSnippet 收集 Python 与 Shell 脚本的起步模板。目前包含一个 Flask 应用工厂示例，以及 Python、Bash 两种启动信息模板。这些片段定位为可修改的起点，而不是完整框架：复制到自己的项目后，仍需按实际需求补充认证、持久化、生产服务器和业务测试。
+这里保留可以单独运行和验证的设计示例。先在自己的项目里写出想解决的问题，挑一个最小示例核对行为，再把需要的部分放回原项目验证。各示例独立使用。业务认证、存储和部署由使用它们的项目负责。
+
+| 想解决什么 | 看哪里 | 可以省掉什么 |
+|---|---|---|
+| 脚本输出要接给另一段程序 | [Python 启动示例](python/运行之初默认输出归属/README.md) 中的 `--json`、`--version` 和可选版本检查 | 管道横幅、自动联网、Flask |
+| 只想在现有 Bash 脚本里复用提示 | [Bash 状态输出](Shell/运行之初默认输出.sh) 中的 `print_status` | 全局选项、导入即执行、版本检查 |
+| 服务启动、错误响应和数据写入如何分开 | [Flask 工厂](python/Flask_MVC/README.md) 中的 `create_app`、蓝图和客户端测试 | 生产环境的教学接口、单文件命令的 ORM |
+
+配合 AI 开发时，请先读[行为与验证指南](AGENTS.md)。
 
 请求方法不匹配时，示例返回 JSON，并在 `Allow` 响应头列出可用方法。生产环境会拒绝空值或只有空白字符的 `SECRET_KEY` 和 `DATABASE_URL`。
 
@@ -29,7 +37,7 @@ python manager.py --env development --host 127.0.0.1 --port 5000
 | 路径 | 内容 | 验证方式 |
 | ---- | ---- | -------- |
 | `python/Flask_MVC/Demo1/` | Flask 应用工厂、环境配置、蓝图路由与模型 | 单元测试与 Python 字节码编译 |
-| `python/运行之初默认输出归属/` | Python 启动横幅与可选版本检查（`StartMessage.py`） | Python 字节码编译 |
+| `python/运行之初默认输出归属/` | Python 启动横幅与可选版本检查（`StartMessage.py`） | 独立命令行测试 |
 | `Shell/运行之初默认输出.sh` | Bash 启动横幅 | `bash -n` 与 ShellCheck |
 
 ## 功能特性
@@ -38,9 +46,9 @@ python manager.py --env development --host 127.0.0.1 --port 5000
 - 启动脚本 `manager.py` 支持 `--host`、`--port` 和 `--env development|production|testing`。
 - 生产环境防护：在 production 下拒绝配合 `--debug` 启动；缺少 `SECRET_KEY` 或 `DATABASE_URL` 时直接启动失败。
 - 日志写入 `logs/app.log` 并按大小轮转（单文件 10 MB，保留 10 份备份）；testing 环境不写日志文件。
-- Python 启动模板提供彩色状态输出、边框横幅，以及可选的 GitHub 最新 Release 检查；仓库占位符未修改时自动跳过检查。
+- Python 示例零依赖。颜色随输出设备与 `NO_COLOR` 调整。联网要求仓库已设置并传入 `--check-update`。
 - Bash 启动模板提供 ASCII 字符横幅和 `print_status` 辅助函数，支持 info、warning、error 三种状态。
-- 所有 Python 片段共用一份 `requirements.txt`，一个 GitHub Actions 工作流即可校验全仓库。
+- 只有 Flask 示例需要安装依赖。现有 GitHub Actions 继续执行编译、单元测试和 Shell 检查。
 
 ## 快速开始
 
@@ -98,10 +106,10 @@ python manager.py --env production
 
 ### 启动信息模板
 
-- **Python** — 修改 `StartMessage.py` 中 `ScriptConfig` 的类属性：`LOCAL_VERSION`、`REPO_OWNER`、`REPO_NAME`、`SCRIPT_FUNCTION`、`SCRIPT_NAME` 和 `AUTHOR`。当 `REPO_OWNER` 或 `REPO_NAME` 仍以默认的中文占位符开头时，模板会跳过 GitHub Release 检查，不会发出网络请求。版本号按数字段逐段比较，因此 `v2.10.0` 会正确识别为高于 `v2.9.0`。模板使用 `requests`（超时 5 秒）和 `colorama` 输出彩色文本。
-- **Bash** — 修改 `Shell/运行之初默认输出.sh` 顶部的 `LOCAL_VERSION`、`SCRIPT_FUNCTION`、`SCRIPT_NAME` 和 `AUTHOR`。脚本定义了 `generate_titles`、`print_status` 和 `main`，并启用了 `set -u`。调用 `print_status "<消息>" '<info|warning|error>'` 可输出彩色状态行。
+- **Python** — 运行 `python "python/运行之初默认输出归属/StartMessage.py" --json` 获取一个 JSON 对象。填好 `ScriptConfig` 的 `REPO_OWNER`、`REPO_NAME` 并传入 `--check-update` 才会查询 GitHub。只需标准库。详见[输出状态](python/运行之初默认输出归属/README.md)。
+- **Bash** — 可设置 `LOCAL_VERSION`、`SCRIPT_FUNCTION`、`SCRIPT_NAME`、`AUTHOR`。使用 `source "Shell/运行之初默认输出.sh"` 单独引入函数，再调用 `print_status "完成" info`。导入时保持静默并保留原有 Shell 选项。
 
-两份模板只负责启动输出；异常处理、日志和业务退出码仍需由实际脚本自行补充。
+业务错误、日志与退出码由实际脚本管理。
 
 ## 配置
 
@@ -136,7 +144,7 @@ Shell/
   运行之初默认输出.sh      Bash 启动模板
 tests/
   test_flask_mvc.py      Flask 示例的 unittest 测试
-requirements.txt         Flask、requests、colorama
+requirements.txt         Flask
 .github/workflows/
   test.yml               CI：字节码编译、单元测试、bash -n、ShellCheck
 CHANGELOG.md             更新日志
@@ -153,7 +161,7 @@ LICENSE                  GNU GPL v3
 python -m compileall -q python tests
 python -m unittest discover -s tests -v
 bash -n 'Shell/运行之初默认输出.sh'
-shellcheck 'Shell/运行之初默认输出.sh'
+REQUIRE_SHELLCHECK=1 bash tests/test_shell.sh
 ```
 
 单元测试覆盖 Flask 路由（`/`、`/api/health`、404）、模型往返转换、端口校验以及生产环境配置缺失时的失败策略。GitHub Actions（`.github/workflows/test.yml`）会在每次 push 和 pull request 时用 Python 3.11 运行相同的检查。

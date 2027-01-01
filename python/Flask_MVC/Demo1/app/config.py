@@ -14,13 +14,13 @@ class Config:
     """通用配置基类"""
     
     # 安全密钥（生产环境应从环境变量加载）
-    SECRET_KEY: str = os.environ.get('SECRET_KEY', 'dev-secret-key-change-in-production')
+    SECRET_KEY: str = 'dev-secret-key-change-in-production'
     
     # SQLAlchemy 配置
     SQLALCHEMY_TRACK_MODIFICATIONS: bool = False
     
     # 日志配置
-    LOG_DIR: str = os.environ.get('LOG_DIR', 'logs')
+    LOG_DIR: str = 'logs'
     
     # 应用配置
     ENV: str = 'default'
@@ -33,21 +33,28 @@ class Config:
     @classmethod
     def init_app(cls, app: Any) -> None:
         """应用特定的初始化"""
-        pass
+        # Read per application. Never mutate a shared configuration class.
+        if app.config["ENV"] == "testing":
+            return
+        fields = {"LOG_DIR": "LOG_DIR", "SECRET_KEY": "SECRET_KEY"}
+        if app.config["ENV"] == "development":
+            fields.update(EXAMPLE_DB="EXAMPLE_DB", DEV_DATABASE_URL="SQLALCHEMY_DATABASE_URI")
+        if app.config["ENV"] == "production":
+            fields.update(DATABASE_URL="SQLALCHEMY_DATABASE_URI")
+        for name, key in fields.items():
+            if name in os.environ:
+                app.config[key] = os.environ[name]
 
 
 class DevelopmentConfig(Config):
     """开发环境配置"""
     
     ENV = 'development'
-    EXAMPLE_DB = os.environ.get('EXAMPLE_DB')
+    EXAMPLE_DB = None
     DEBUG = True
     
     # 开发环境使用 SQLite
-    SQLALCHEMY_DATABASE_URI: str = os.environ.get(
-        'DEV_DATABASE_URL',
-        'sqlite:///development.db'
-    )
+    SQLALCHEMY_DATABASE_URI: str = 'sqlite:///development.db'
     
     # 开发环境日志级别
     LOG_LEVEL: int = 10  # DEBUG
@@ -63,12 +70,10 @@ class ProductionConfig(Config):
     
     ENV = 'production'
     DEBUG = False
-    SECRET_KEY = os.environ.get('SECRET_KEY')
+    SECRET_KEY = None
     
     # 生产环境使用 MySQL/PostgreSQL
-    SQLALCHEMY_DATABASE_URI: str = os.environ.get(
-        'DATABASE_URL'
-    )
+    SQLALCHEMY_DATABASE_URI = None
     
     # 生产环境日志级别
     LOG_LEVEL: int = 20  # INFO

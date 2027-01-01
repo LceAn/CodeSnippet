@@ -53,7 +53,16 @@ def _init_logging(app: Flask) -> None:
     Args:
         app: Flask 应用实例
     """
-    app.logger.handlers.clear()
+    from flask.logging import default_handler
+
+    # Keep handlers owned by the host. Close only the previous demo's handlers.
+    logger = app.logger
+    for handler in logger.handlers[:]:
+        if handler is default_handler:
+            logger.removeHandler(handler)
+        elif getattr(handler, "_snippet_handler", False):
+            logger.removeHandler(handler)
+            handler.close()
 
     # 创建日志目录
     log_dir = app.config.get('LOG_DIR', 'logs')
@@ -83,7 +92,9 @@ def _init_logging(app: Flask) -> None:
     
     # 添加处理器
     if file_handler:
+        file_handler._snippet_handler = True
         app.logger.addHandler(file_handler)
+    console_handler._snippet_handler = True
     app.logger.addHandler(console_handler)
     app.logger.setLevel(app.config.get('LOG_LEVEL', logging.INFO))
 
